@@ -1,4 +1,4 @@
-# STM32F407ZGT6 Bootloader
+# STM32F407VGT6 Bootloader
 
 通过 USART1 给 STM32F407 更新应用固件。Bootloader 使用 XMODEM-CRC 接收 `.bin` 文件，可以直接写入片内 Flash，也可以先存入 W25Q128，再选择要安装的版本。仓库附带一个串口控制 LED 的 APP，可用来验证固件下载、启动跳转和串口收发。
 
@@ -8,12 +8,12 @@
 
 | 工程 | Keil 入口 | 主要代码 |
 | --- | --- | --- |
-| Bootloader | [Test.uvprojx](Bootloader/Bootloader/MDK-ARM/Test.uvprojx) | [启动与升级](Bootloader/Bootloader/Boot/boot.c) · [分区配置](Bootloader/Bootloader/Boot/boot.h) |
-| 示例 APP | [Test.uvprojx](App_Test/Application/MDK-ARM/Test.uvprojx) | [应用任务](App_Test/Application/App/task.cpp) · [串口协议](App_Test/Application/Protocol/protocol.cpp) |
+| Bootloader | [Test.uvprojx](Bootloader/MDK-ARM/Test.uvprojx) | [启动与升级](Bootloader/Boot/boot.c) · [分区配置](Bootloader/Boot/boot.h) |
+| 示例 APP | [Test.uvprojx](Application/MDK-ARM/Test.uvprojx) | [应用任务](Application/App/task.cpp) · [串口协议](Application/Protocol/protocol.cpp) |
 
 两个工程均使用 STM32 HAL、Keil MDK 和 ARM Compiler 5.06 update 5。各自目录中的 `Test.ioc` 可用 STM32CubeMX 打开。
 
-> **烧录前请核对芯片型号。** 仓库名标注 STM32F407ZGT6，当前两个 Keil 工程选择的是 STM32F407VGTx，CubeMX 配置为 STM32F407V(E-G)Tx。请按实际板卡核对器件、封装、引脚和外部时钟。工程中的 HSE 配置为 8 MHz。
+> **目标芯片为 STM32F407VGT6（LQFP100）。** Bootloader 和示例 APP 在 Keil 与 STM32CubeMX 中均选用 `STM32F407VGTx`，外部高速时钟（HSE）设为 8 MHz。烧录前请核对板卡引脚和外部时钟。
 
 | 接口 | STM32 引脚 | 连接或用途 |
 | --- | --- | --- |
@@ -64,7 +64,7 @@
 | APP | 5–10 | `0x08020000` – `0x080DFFFF` | 768 KiB |
 | APP 擦除范围之外 | 11 | `0x080E0000` – `0x080FFFFF` | 128 KiB |
 
-移植自己的 APP 时，Keil 的 IROM1 起始地址设为 `0x08020000`，大小设为 `0x000C0000`。同时检查 [system_stm32f4xx.c](App_Test/Application/Core/Src/system_stm32f4xx.c) 中的 `VECT_TAB_OFFSET` 为 `0x00020000`，确保启动后中断向量表仍指向 APP。
+移植自己的 APP 时，Keil 的 IROM1 起始地址设为 `0x08020000`，大小设为 `0x000C0000`。同时检查 [system_stm32f4xx.c](Application/Core/Src/system_stm32f4xx.c) 中的 `VECT_TAB_OFFSET` 为 `0x00020000`，确保启动后中断向量表仍指向 APP。
 
 W25Q128 的每个固件槽为 **64 KiB**，起始地址为 `槽号 × 0x10000`。最后一个 4 KiB 扇区从 `0x00FFF000` 开始，保存升级标志、固件长度和版本信息。**超过 64 KiB 的 APP** 请用菜单 `2` 直接下载，最大 768 KiB。
 
