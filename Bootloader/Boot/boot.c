@@ -17,6 +17,7 @@ static uint32_t BootStartTick;
 static void Boot_EnterMenu(void)
 {
     Boot_State = BOOT_STATE_MENU;
+    
     U1_Printf("\r\n--------Bootloader menu--------\r\n");	// 菜单名字
     U1_Printf("[1] Erase App\r\n");          				// 擦除 APP
     U1_Printf("[2] Download App via XMODEM-CRC\r\n");		// 串口升级
