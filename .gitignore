@@ -1,4 +1,4 @@
-# Keil build outputs
+# Keil build outputs for STM32F407VGT6 Bootloader and APP
 **/MDK-ARM/Test/*
 !**/MDK-ARM/Test/*.sct
 *.o
