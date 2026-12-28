@@ -1,0 +1,27 @@
+# Keil build outputs
+**/MDK-ARM/Test/*
+!**/MDK-ARM/Test/*.sct
+*.o
+*.obj
+*.d
+*.crf
+*.axf
+*.dep
+*.lnp
+*.lst
+*.map
+*.iex
+*.build_log.htm
+*.hex
+*.bin
+
+# Local IDE settings and temporary files
+*.uvguix.*
+*.uvoptx
+.vscode/
+*.log
+*.lock
+*.[Bb][Aa][Kk]
+*.tmp
+Thumbs.db
+Desktop.ini

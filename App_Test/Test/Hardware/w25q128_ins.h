@@ -1,0 +1,27 @@
+#ifndef __W25Q128_INS_H
+#define __W25Q128_INS_H
+
+#define W25Q128_JEDEC_ID                   0x9Fu
+#define W25Q128_WRITE_ENABLE               0x06u
+#define W25Q128_READ_STATUS_REGISTER       0x05u
+
+
+
+#define W25Q128_SIZE_BYTES         0x01000000u  // 16 MiB
+#define W25Q128_PAGE_SIZE          256u
+#define W25Q128_SECTOR_SIZE        4096u
+
+#define W25Q128_CMD_WRITE_ENABLE   0x06u
+#define W25Q128_CMD_READ_STATUS1   0x05u
+#define W25Q128_CMD_PAGE_PROGRAM   0x02u
+#define W25Q128_CMD_SECTOR_ERASE   0x20u
+#define W25Q128_CMD_READ_DATA      0x03u
+#define W25Q128_DUMMY_BYTE         0xFFu
+#define W25Q128_BUSY_MASK          0x01u
+
+#define W25Q128_PROGRAM_TIMEOUT_MS 10u
+#define W25Q128_ERASE_TIMEOUT_MS   1000u
+
+
+
+#endif
