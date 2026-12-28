@@ -7,6 +7,7 @@
 void Task_Init(void)
 {
     BSP_LED.Init(LED_GPIO_Port, LED_Pin);
+    
     if (BootUart.Init(&huart1) != HAL_OK)
         Error_Handler();
 }
@@ -45,7 +46,7 @@ static bool UartSend(uint8_t *buf, uint16_t len)
     return BootUart.Send(buf, len);
 }
 
-/* Ö»´¦ÀíÍêÕûÇÒÐ£ÑéÍ¨¹ýµÄÃüÁî£¬Èë¶ÓÊ§°Ü´ÎÊýÓÉ´®¿ÚÇý¶¯¼ÇÂ¼¡£ */
+/* Ö»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ð£ï¿½ï¿½Í¨ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½î£¬ï¿½ï¿½ï¿½Ê§ï¿½Ü´ï¿½ï¿½ï¿½ï¿½É´ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Â¼ï¿½ï¿½ */
 static void ProtocolTask(void)
 {
     uint8_t data[128];
@@ -71,7 +72,7 @@ void Task_Loop(void)
     BSP_LED.Update();
 }
 
-/* ´®¿Ú»Øµ÷ */
+/* ï¿½ï¿½ï¿½Ú»Øµï¿½ */
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *Uart, uint16_t Size)
 {
     (void)Size;
