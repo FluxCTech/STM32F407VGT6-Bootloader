@@ -26,7 +26,6 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
-#include "w25q128.h"
 #include "task.h"
 #include <stdio.h>
 

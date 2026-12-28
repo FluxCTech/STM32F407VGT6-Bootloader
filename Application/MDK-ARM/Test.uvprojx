@@ -741,31 +741,6 @@
           <GroupName>Hardware</GroupName>
           <Files>
             <File>
-              <FileName>m_spi.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Hardware\m_spi.c</FilePath>
-            </File>
-            <File>
-              <FileName>m_spi.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Hardware\m_spi.h</FilePath>
-            </File>
-            <File>
-              <FileName>w25q128.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Hardware\w25q128.c</FilePath>
-            </File>
-            <File>
-              <FileName>w25q128.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Hardware\w25q128.h</FilePath>
-            </File>
-            <File>
-              <FileName>w25q128_ins.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Hardware\w25q128_ins.h</FilePath>
-            </File>
-            <File>
               <FileName>led.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>..\Hardware\led.cpp</FilePath>
