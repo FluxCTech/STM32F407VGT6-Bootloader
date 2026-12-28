@@ -1,6 +1,0 @@
-# STM32 HAL and CMSIS
-Application/Drivers/** linguist-vendored
-Bootloader/Drivers/** linguist-vendored
-
-# Keil startup files
-**/startup_stm32f407xx.s linguist-generated
