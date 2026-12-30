@@ -3,6 +3,11 @@
 
 /* 读取 JEDEC 标识的指令，随后依次读出厂商、类型和容量。 */
 #define W25Q128_JEDEC_ID                   0x9Fu
+/* JEDEC 返回的厂商 ID 及支持的类型、容量组合。 */
+#define W25Q128_MANUFACTURER_ID            0xEFu
+#define W25Q128_DEVICE_ID                  0x4018u
+#define W25Q128_DEVICE_ID_ALT              0x7018u
+
 #define W25Q128_WRITE_ENABLE               0x06u
 #define W25Q128_READ_STATUS_REGISTER       0x05u
 

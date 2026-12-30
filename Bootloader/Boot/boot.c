@@ -12,6 +12,35 @@ Version_Para_t Version_Para;
 
 static BootState_t Boot_State;
 static uint32_t BootStartTick;
+static uint8_t W25Q128_Ready = 0U;
+
+/* 启动时核对外部 Flash 的厂商、类型和容量。 */
+static HAL_StatusTypeDef Boot_CheckW25Q128(void)
+{
+    uint8_t MID = 0U;
+    uint16_t DID = 0U;
+
+    W25Q128_ReadID(&MID, &DID);
+    U1_Printf("W25Q128 ID: MID=0x%02X, DID=0x%04X\r\n",
+              (unsigned int)MID, (unsigned int)DID);
+
+    if ((MID == 0xFFU && DID == 0xFFFFU) ||
+        (MID == 0x00U && DID == 0x0000U))
+    {
+        U1_Printf("W25Q128 not responding. Check power and SPI connections.\r\n");
+        return HAL_ERROR;
+    }
+
+    if (MID != W25Q128_MANUFACTURER_ID ||
+        (DID != W25Q128_DEVICE_ID && DID != W25Q128_DEVICE_ID_ALT))
+    {
+        U1_Printf("W25Q128 ID mismatch.\r\n");
+        return HAL_ERROR;
+    }
+
+    U1_Printf("W25Q128 detected successfully.\r\n");
+    return HAL_OK;
+}
 
 /* 切换到菜单状态并输出可用命令。 */
 static void Boot_EnterMenu(void)
@@ -19,6 +48,12 @@ static void Boot_EnterMenu(void)
     Boot_State = BOOT_STATE_MENU;
     
     U1_Printf("\r\n--------Bootloader menu--------\r\n");	// 菜单名字
+    if (!W25Q128_Ready)
+    {
+        U1_Printf("W25Q128 unavailable. Check hardware and restart.\r\n");
+        U1_Printf("[7] Restart\r\n");
+        return;
+    }
     U1_Printf("[1] Erase App\r\n");          				// 擦除 APP
     U1_Printf("[2] Download App via XMODEM-CRC\r\n");		// 串口升级
     U1_Printf("[3] Set OTA version\r\n");    	 			// 设置版本信息
@@ -673,6 +708,14 @@ static void Boot_StartOrUpdate(void)
 {
     BootOtaInfo_t info;
 
+    /* 外部 Flash 异常时仍允许启动有效的片内 APP。 */
+    if (!W25Q128_Ready)
+    {
+        U1_Printf("Skipping OTA check.\r\n");
+        Boot_JumpToApp();
+        return;
+    }
+
     if (Boot_ReadOtaInfo(&info) != HAL_OK)
     {
         U1_Printf("Read OTA info failed.\r\n");
@@ -728,14 +771,19 @@ HAL_StatusTypeDef Boot_Init(void)
     }
 
     U1_Printf("\r\nBootloader started.\r\n");
+
+    W25Q128_Init();
+    W25Q128_Ready = (Boot_CheckW25Q128() == HAL_OK) ? 1U : 0U;
+    if (!W25Q128_Ready)
+    {
+        U1_Printf("External Flash unavailable. OTA functions disabled.\r\n");
+    }
+
     U1_Printf("Press w within 2 seconds to enter the menu.\r\n");
 
     /* 提示输出完毕后开始计时，给用户完整的 2 秒 */
     BootStartTick = HAL_GetTick();
     Boot_State = BOOT_STATE_WAIT_KEY;
-    
-    /* 初始化 W25Q128 外部设备 */
-    W25Q128_Init();
 
     return HAL_OK;
 }
@@ -775,6 +823,13 @@ void Boot_Process(void)
         }
         else if (Boot_State == BOOT_STATE_MENU)
         {
+            /* 无法确认或取消槽 0 请求时，禁止擦除和升级。 */
+            if (!W25Q128_Ready && rxData[i] >= '1' && rxData[i] <= '6')
+            {
+                U1_Printf("W25Q128 unavailable. Check hardware and restart.\r\n");
+                continue;
+            }
+
             if(rxData[i] == '1')
             {
                 U1_Printf("Erasing App sectors 5 to 10...\r\n");
