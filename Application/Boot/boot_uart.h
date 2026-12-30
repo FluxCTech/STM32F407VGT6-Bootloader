@@ -10,6 +10,7 @@ public:
 	HAL_StatusTypeDef Init(UART_HandleTypeDef *uart);
     uint16_t Read(uint8_t *data, uint16_t capacity);
     uint32_t GetTxDropCount() const { return TxDropCount; }
+    bool CanSend() const { return !HasError() && TxCount < TxDepth; }
     uint8_t HasError() const { return RxError || TxFault; }
 
     // 由文件末尾的 HAL 回调调用

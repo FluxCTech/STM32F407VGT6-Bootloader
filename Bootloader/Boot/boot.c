@@ -8,7 +8,7 @@
 #include "w25q128.h"
 #include "w25q128_ins.h"
 
-Version_Para_t Version_Para;
+static Version_Para_t Version_Para;
 
 static BootState_t Boot_State;
 static uint32_t BootStartTick;
@@ -233,8 +233,7 @@ static void Boot_ShowVersion(void)
 {
     BootOtaInfo_t info;
 
-    if (W25Q128_ReadData(BOOT_META_ADDR, (uint8_t *)&info,
-                         sizeof(info)) != HAL_OK)
+    if (Boot_ReadOtaInfo(&info) != HAL_OK)
     {
         U1_Printf("Read OTA info failed.\r\n");
         return;
@@ -324,6 +323,21 @@ static __asm void Boot_StartApp(uint32_t appStack, uint32_t appReset)
     BX      R1
 }
 
+static uint8_t Boot_ValidStack(uint32_t sp)
+{
+    return ((sp & 7U) == 0U) &&
+           ((sp > 0x20000000UL && sp <= 0x20020000UL) ||
+            (sp > 0x10000000UL && sp <= 0x10010000UL));
+}
+
+/* 复位入口必须是 Thumb 地址，且位于镜像前两个向量之后。 */
+static uint8_t Boot_ValidReset(uint32_t vector, uint32_t length)
+{
+    uint32_t address = vector & ~1UL;
+    return (vector & 1U) && address >= BOOT_APP_BASE_ADDR + 8U &&
+           address < BOOT_APP_BASE_ADDR + length;
+}
+
 #define BOOT_CRC32_INIT  0xFFFFFFFFUL
 #define BOOT_CRC32_POLY  0xEDB88320UL
 
@@ -350,8 +364,13 @@ static HAL_StatusTypeDef Boot_VerifyAndCommitApp(uint32_t firstStackWord,
 {
     uint32_t crc = BOOT_CRC32_INIT;
 
-    if (length < sizeof(firstStackWord) || length > BOOT_APP_SIZE)
+    if (length < 8U || length > BOOT_APP_SIZE ||
+        !Boot_ValidStack(firstStackWord) ||
+        !Boot_ValidReset(*(volatile const uint32_t *)(BOOT_APP_BASE_ADDR + 4U), length))
+    {
+        U1_Printf("Invalid App vectors.\r\n");
         return HAL_ERROR;
+    }
 
     crc = Boot_CRC32Update(crc, (const uint8_t *)&firstStackWord, sizeof(firstStackWord));
     crc = ~Boot_CRC32Update(crc,
@@ -578,14 +597,6 @@ static HAL_StatusTypeDef Boot_DownloadApp(uint8_t slot)
     return HAL_ERROR;
 }
 
-/* 检查初始栈指针是否符合本工程的地址要求。 */
-static uint8_t Boot_ValidStack(uint32_t sp)
-{
-    return ((sp & 7U) == 0U) &&
-           ((sp > 0x20000000UL && sp <= 0x20020000UL) ||
-            (sp > 0x10000000UL && sp <= 0x10010000UL));
-}
-
 /* 复用安装缓冲区，擦除 APP 前重新读取整个外部镜像。 */
 static HAL_StatusTypeDef Boot_VerifySlotCRC32(uint32_t base, uint32_t length,
                                              uint32_t expectedCRC, uint8_t *buffer)
@@ -620,7 +631,7 @@ static HAL_StatusTypeDef Boot_InstallSlot(uint8_t slot)
     BootOtaInfo_t info;
     uint32_t vectors[2];
     static uint32_t buffer[XM_DATA_SIZE / sizeof(uint32_t)];
-    uint32_t base, length, offset, count, resetAddr;
+    uint32_t base, length, offset, count;
 
     if (slot > BOOT_SLOT_LAST ||
         Boot_ReadOtaInfo(&info) != HAL_OK)
@@ -644,10 +655,7 @@ static HAL_StatusTypeDef Boot_InstallSlot(uint8_t slot)
         return HAL_ERROR;
     }
 
-    resetAddr = vectors[1] & ~1UL;
-    if (!Boot_ValidStack(vectors[0]) || (vectors[1] & 1U) == 0U ||
-        resetAddr < BOOT_APP_BASE_ADDR + sizeof(vectors) ||
-        resetAddr >= BOOT_APP_BASE_ADDR + length)
+    if (!Boot_ValidStack(vectors[0]) || !Boot_ValidReset(vectors[1], length))
     {
         U1_Printf("Invalid slot image vectors.\r\n");
         return HAL_ERROR;
@@ -704,7 +712,6 @@ static void Boot_JumpToApp(void)
 {
     uint32_t appStack;
     uint32_t appReset;
-    uint32_t resetAddr;
     uint32_t irqGroups;
     uint32_t i;
 
@@ -735,11 +742,7 @@ static void Boot_JumpToApp(void)
      * Cortex-M4 的复位向量最低位必须为 1，表示 Thumb 状态。
      * 做地址范围检查时去掉这一位，真正跳转时保留原值。
      */
-    resetAddr = appReset & ~1UL;
-
-    if (((appReset & 1U) == 0U) ||
-        (resetAddr < BOOT_APP_BASE_ADDR) ||
-        (resetAddr >= BOOT_APP_END_ADDR))
+    if (!Boot_ValidReset(appReset, BOOT_APP_SIZE))
     {
         U1_Printf("Invalid App reset vector: 0x%08lX\r\n",
                   (unsigned long)appReset);

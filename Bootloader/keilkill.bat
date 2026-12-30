@@ -1,27 +1,8 @@
-del *.bak /s
-del *.ddk /s
-del *.edk /s
-del *.lst /s
-del *.lnp /s
-del *.mpf /s
-del *.mpj /s
-del *.obj /s
-del *.omf /s
-::del *.opt /s  ::不允许删除JLINK的设置
-del *.plg /s
-del *.rpt /s
-del *.tmp /s
-del *.__i /s
-del *.crf /s
-del *.o /s
-del *.d /s
-del *.axf /s
-del *.tra /s
-del *.dep /s           
-del JLinkLog.txt /s
-
-del *.iex /s
-del *.htm /s
-del *.sct /s
-del *.map /s
-exit
+@echo off
+rem Clean only Keil intermediates for this project. Keep scatter files and firmware.
+pushd "%~dp0MDK-ARM" || exit /b 1
+for %%F in (Test\*.o Test\*.obj Test\*.d Test\*.crf Test\*.lnp Test\*.dep Test\*.iex Test\Test.map Test\Test.htm Test\Test.build_log.htm startup_stm32f407xx.lst) do (
+    if exist "%%F" del /q "%%F"
+)
+popd
+exit /b 0

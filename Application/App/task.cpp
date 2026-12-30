@@ -46,16 +46,15 @@ static bool UartSend(uint8_t *buf, uint16_t len)
     return BootUart.Send(buf, len);
 }
 
-/* ֻ����������У��ͨ����������ʧ�ܴ����ɴ���������¼�� */
+/* 应答队列满时暂停解析，后续命令留在接收环形缓冲区。 */
 static void ProtocolTask(void)
 {
-    uint8_t data[128];
-    const uint16_t length = BootUart.Read(data, sizeof(data));
     ProtocolFrame frame;
-
-    for (uint16_t i = 0; i < length; ++i)
+    uint8_t byte;
+    for (uint16_t i = 0; i < 128U && BootUart.CanSend(); ++i)
     {
-        if (!Protocol.Parse(data[i], HAL_GetTick(), frame)) continue;
+        if (!BootUart.Read(&byte, 1U)) break;
+        if (!Protocol.Parse(byte, HAL_GetTick(), frame)) continue;
 
         const bool ok = ExecuteFrame(frame);
         uint8_t ack[2];
@@ -67,12 +66,24 @@ static void ProtocolTask(void)
 
 void Task_Loop(void)
 {
-    BootUart.ProcessTx();
-    ProtocolTask();
+    if (BootUart.HasError())
+    {
+        // 在主循环恢复 DMA，丢弃出错时残留的半帧和未完成的应答。
+        if (HAL_UART_Abort(&huart1) == HAL_OK)
+        {
+            Protocol = Class_Protocol();
+            BootUart.Init(&huart1);
+        }
+    }
+    else
+    {
+        BootUart.ProcessTx();
+        ProtocolTask();
+    }
     BSP_LED.Update();
 }
 
-/* ���ڻص� */
+/* 串口回调 */
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *Uart, uint16_t Size)
 {
     (void)Size;

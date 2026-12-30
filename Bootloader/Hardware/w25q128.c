@@ -1,7 +1,6 @@
 #include "w25q128.h"
 #include "m_spi.h"
 #include "w25q128_ins.h"
-#include "uart.h"
 
 /// @brief 发送 W25Q128 地址
 /// @param Address  地址
@@ -179,22 +178,22 @@ void W25Q128_Init(void)
 }
 
 /// @brief 读取 W25Q128 的 JEDEC ID
-/// @param MID  模型 ID
-/// @param DID  容量 ID
+/// @param MID  厂商 ID
+/// @param DID  存储器类型和容量代码
 void W25Q128_ReadID(uint8_t *MID, uint16_t *DID)
 {
-    uint8_t MemotyType;
+    uint8_t MemoryType;
     uint8_t CapacityCode;
 
     MySPI_Start();
     MySPI_SwapByte(W25Q128_JEDEC_ID);
 
     *MID = MySPI_SwapByte(W25Q128_DUMMY_BYTE);
-    MemotyType = MySPI_SwapByte(W25Q128_DUMMY_BYTE);
+    MemoryType = MySPI_SwapByte(W25Q128_DUMMY_BYTE);
     CapacityCode = MySPI_SwapByte(W25Q128_DUMMY_BYTE);
     MySPI_Stop();
 
     /* 将存储器类型放在高字节，容量代码放在低字节。 */
-    *DID = ((uint16_t)MemotyType << 8) | CapacityCode;
+    *DID = ((uint16_t)MemoryType << 8) | CapacityCode;
 }
 
