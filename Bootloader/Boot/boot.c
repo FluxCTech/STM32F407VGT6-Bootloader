@@ -97,6 +97,34 @@ static HAL_StatusTypeDef Boot_WriteOtaInfo(const BootOtaInfo_t *info)
            ? HAL_OK : HAL_ERROR;
 }
 
+/* 取消槽 0 的待升级请求，保留固件长度和版本信息。 */
+static HAL_StatusTypeDef Boot_CancelPendingUpdate(void)
+{
+    BootOtaInfo_t info;
+
+    if (Boot_ReadOtaInfo(&info) != HAL_OK)
+    {
+        U1_Printf("Read OTA info failed.\r\n");
+        return HAL_ERROR;
+    }
+
+    /* 没有待升级请求时，避免重复擦写元数据扇区。 */
+    if (info.otaFlag != BOOT_OTA_PENDING)
+    {
+        return HAL_OK;
+    }
+
+    info.otaFlag = 0U;
+    if (Boot_WriteOtaInfo(&info) != HAL_OK)
+    {
+        U1_Printf("Clear OTA flag failed.\r\n");
+        return HAL_ERROR;
+    }
+
+    U1_Printf("Pending auto update cancelled.\r\n");
+    return HAL_OK;
+}
+
 /* 读取现有记录，更新版本字段后写回。 */
 static HAL_StatusTypeDef Boot_SaveVersion(const char *version)
 {
@@ -499,6 +527,12 @@ static HAL_StatusTypeDef Boot_InstallSlot(uint8_t slot)
         return HAL_ERROR;
     }
 
+    /* 手动安装通过镜像检查后再取消请求，槽 0 仍在安装成功后清除标志。 */
+    if (slot != BOOT_AUTO_SLOT && Boot_CancelPendingUpdate() != HAL_OK)
+    {
+        return HAL_ERROR;
+    }
+
     U1_Printf("Installing slot %u, %lu bytes. Erasing App...\r\n",
               (unsigned int)slot, (unsigned long)length);
     if (Boot_EraseApp() != HAL_OK)
@@ -758,6 +792,13 @@ void Boot_Process(void)
             }
 			else if (rxData[i] == '2')
 			{
+				/* 直接升级前先取消槽 0 的待升级请求。 */
+				if (Boot_CancelPendingUpdate() != HAL_OK)
+				{
+					Boot_EnterMenu();
+					continue;
+				}
+
 				if (Boot_DownloadApp(BOOT_TARGET_INTERNAL) == HAL_OK)
 				{
 					/* EOT 的 ACK 已经通过阻塞式串口发送完成。 */
