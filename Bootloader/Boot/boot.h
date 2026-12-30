@@ -38,6 +38,8 @@ typedef struct
     uint32_t firmwareLength[11];
     /* 持久化保存的版本字符串。 */
     char version[BOOT_VERSION_SIZE];
+    /* 各槽整包 CRC32，覆盖实际接收的全部字节（含末包填充）。 */
+    uint32_t firmwareCRC32[BOOT_SLOT_LAST + 1U];
 } BootOtaInfo_t;
 
 typedef struct

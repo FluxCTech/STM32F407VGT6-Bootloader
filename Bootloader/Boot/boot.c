@@ -173,8 +173,8 @@ static HAL_StatusTypeDef Boot_SaveVersion(const char *version)
     return Boot_WriteOtaInfo(&info);
 }
 
-/* 记录固件字节数，槽 0 的长度同时决定待升级标志。 */
-static HAL_StatusTypeDef Boot_SetSlotLength(uint8_t slot, uint32_t length)
+/* 长度和整包 CRC32 一起保存，槽 0 的长度同时决定待升级标志。 */
+static HAL_StatusTypeDef Boot_SetSlotInfo(uint8_t slot, uint32_t length, uint32_t crc32)
 {
     BootOtaInfo_t info;
 
@@ -185,6 +185,7 @@ static HAL_StatusTypeDef Boot_SetSlotLength(uint8_t slot, uint32_t length)
         return HAL_ERROR;
 
     info.firmwareLength[slot] = length;
+    info.firmwareCRC32[slot] = crc32;
     if (slot == BOOT_AUTO_SLOT)
     {
         /* Length zero invalidates the previous request before erasing slot 0. */
@@ -200,7 +201,7 @@ static HAL_StatusTypeDef Boot_PrepareSlot(uint8_t slot)
     uint32_t base = (uint32_t)slot * BOOT_SLOT_SIZE;
     HAL_StatusTypeDef status;
 
-    if (Boot_SetSlotLength(slot, 0U) != HAL_OK)
+    if (Boot_SetSlotInfo(slot, 0U, 0U) != HAL_OK)
         return HAL_ERROR;
 
     for (offset = 0U; offset < BOOT_APP_SIZE; offset += W25Q128_BLOCK_SIZE)
@@ -323,13 +324,63 @@ static __asm void Boot_StartApp(uint32_t appStack, uint32_t appReset)
     BX      R1
 }
 
+#define BOOT_CRC32_INIT  0xFFFFFFFFUL
+#define BOOT_CRC32_POLY  0xEDB88320UL
+
+/* CRC-32/ISO-HDLC，全部数据累计完成后由调用方取反一次。 */
+static uint32_t Boot_CRC32Update(uint32_t crc, const uint8_t *data, uint32_t length)
+{
+    uint32_t i;
+    uint8_t bit;
+
+    for (i = 0U; i < length; i++)
+    {
+        crc ^= data[i];
+        for (bit = 0U; bit < 8U; bit++)
+        {
+            crc = (crc & 1U) ? ((crc >> 1U) ^ BOOT_CRC32_POLY) : (crc >> 1U);
+        }
+    }
+    return crc;
+}
+
+/* 保持 MSP 擦除状态，用暂存的首字和片内读回数据校验完整镜像。 */
+static HAL_StatusTypeDef Boot_VerifyAndCommitApp(uint32_t firstStackWord,
+                                                uint32_t length, uint32_t expectedCRC)
+{
+    uint32_t crc = BOOT_CRC32_INIT;
+
+    if (length < sizeof(firstStackWord) || length > BOOT_APP_SIZE)
+        return HAL_ERROR;
+
+    crc = Boot_CRC32Update(crc, (const uint8_t *)&firstStackWord, sizeof(firstStackWord));
+    crc = ~Boot_CRC32Update(crc,
+                            (const uint8_t *)(BOOT_APP_BASE_ADDR + sizeof(firstStackWord)),
+                            length - sizeof(firstStackWord));
+    if (crc != expectedCRC)
+    {
+        U1_Printf("App CRC32 mismatch! Expected: 0x%08lX, Actual: 0x%08lX\r\n",
+                  (unsigned long)expectedCRC, (unsigned long)crc);
+        return HAL_ERROR;
+    }
+
+    if (STM32_WriteFlash(BOOT_APP_BASE_ADDR, &firstStackWord, sizeof(firstStackWord)) != HAL_OK)
+    {
+        U1_Printf("Write App MSP failed.\r\n");
+        return HAL_ERROR;
+    }
+    return HAL_OK;
+}
+
 /* 通过 XMODEM 接收固件，按目标写入内部应用区或外部槽位。 */
 static HAL_StatusTypeDef Boot_DownloadApp(uint8_t slot)
 {
-    uint8_t body[XM_BODY_SIZE];
-    uint32_t words[XM_DATA_SIZE / sizeof(uint32_t)];
+    /* 下载只在主循环执行，包缓冲区不占用 1 KiB 主栈。 */
+    static uint8_t body[XM_BODY_SIZE];
+    static uint32_t words[XM_DATA_SIZE / sizeof(uint32_t)];
     uint32_t firstStackWord = 0xFFFFFFFFUL;
     uint32_t written = 0U;
+    uint32_t crc32 = BOOT_CRC32_INIT;
     uint8_t expectedBlock = 1U;
     uint8_t retries = 0U;
     uint8_t reply = XM_CRC_REQUEST;
@@ -404,10 +455,11 @@ static HAL_StatusTypeDef Boot_DownloadApp(uint8_t slot)
                 break;
             }
 
+            crc32 = ~crc32;
             if (slot == BOOT_TARGET_INTERNAL)
-                status = STM32_WriteFlash(BOOT_APP_BASE_ADDR, &firstStackWord, sizeof(firstStackWord));
+                status = Boot_VerifyAndCommitApp(firstStackWord, written, crc32);
             else
-                status = Boot_SetSlotLength(slot, written);
+                status = Boot_SetSlotInfo(slot, written, crc32);
 
             if (status != HAL_OK)
             {
@@ -415,8 +467,13 @@ static HAL_StatusTypeDef Boot_DownloadApp(uint8_t slot)
             }
 
             status = Boot_XmSend(XM_ACK);
-            if (status == HAL_OK && slot != BOOT_TARGET_INTERNAL)
+            if (status == HAL_OK && slot == BOOT_TARGET_INTERNAL)
+                U1_Printf("\r\nApp CRC32 OK: 0x%08lX\r\n", (unsigned long)crc32);
+            else if (status == HAL_OK)
+            {
                 U1_Printf("\r\nSlot %u saved, %lu bytes.\r\n", (unsigned int)slot, (unsigned long)written);
+                U1_Printf("Firmware CRC32: 0x%08lX\r\n", (unsigned long)crc32);
+            }
             return status;
         }
 
@@ -507,6 +564,8 @@ static HAL_StatusTypeDef Boot_DownloadApp(uint8_t slot)
             break;
         }
 
+        /* 重发包已在前面跳过，仅累计成功写入的新包。 */
+        crc32 = Boot_CRC32Update(crc32, &body[2], XM_DATA_SIZE);
         written += XM_DATA_SIZE;
         expectedBlock = (uint8_t)(expectedBlock + 1U);
         retries = 0U;
@@ -527,12 +586,40 @@ static uint8_t Boot_ValidStack(uint32_t sp)
             (sp > 0x10000000UL && sp <= 0x10010000UL));
 }
 
-/* 先检查外部固件长度和向量表，再分块复制到内部应用区。 */
+/* 复用安装缓冲区，擦除 APP 前重新读取整个外部镜像。 */
+static HAL_StatusTypeDef Boot_VerifySlotCRC32(uint32_t base, uint32_t length,
+                                             uint32_t expectedCRC, uint8_t *buffer)
+{
+    uint32_t crc = BOOT_CRC32_INIT;
+    uint32_t offset;
+
+    /* 调用方已检查长度是 XM_DATA_SIZE 的整数倍。 */
+    for (offset = 0U; offset < length; offset += XM_DATA_SIZE)
+    {
+        if (W25Q128_ReadData(base + offset, buffer, XM_DATA_SIZE) != HAL_OK)
+        {
+            U1_Printf("Read slot failed.\r\n");
+            return HAL_ERROR;
+        }
+        crc = Boot_CRC32Update(crc, buffer, XM_DATA_SIZE);
+    }
+    crc = ~crc;
+    if (crc != expectedCRC)
+    {
+        U1_Printf("Slot CRC32 mismatch! Expected: 0x%08lX, Actual: 0x%08lX\r\n",
+                  (unsigned long)expectedCRC, (unsigned long)crc);
+        return HAL_ERROR;
+    }
+    U1_Printf("Slot CRC32 OK: 0x%08lX\r\n", (unsigned long)crc);
+    return HAL_OK;
+}
+
+/* 先检查外部固件长度、向量表和 CRC32，再复制到内部应用区。 */
 static HAL_StatusTypeDef Boot_InstallSlot(uint8_t slot)
 {
     BootOtaInfo_t info;
     uint32_t vectors[2];
-    uint32_t buffer[XM_DATA_SIZE / sizeof(uint32_t)];
+    static uint32_t buffer[XM_DATA_SIZE / sizeof(uint32_t)];
     uint32_t base, length, offset, count, resetAddr;
 
     if (slot > BOOT_SLOT_LAST ||
@@ -566,6 +653,14 @@ static HAL_StatusTypeDef Boot_InstallSlot(uint8_t slot)
         return HAL_ERROR;
     }
 
+    U1_Printf("Checking slot CRC32...\r\n");
+    if (Boot_VerifySlotCRC32(base, length, info.firmwareCRC32[slot],
+                             (uint8_t *)buffer) != HAL_OK)
+    {
+        U1_Printf("Installation cancelled.\r\n");
+        return HAL_ERROR;
+    }
+
     /* 手动安装通过镜像检查后再取消请求，槽 0 仍在安装成功后清除标志。 */
     if (slot != BOOT_AUTO_SLOT && Boot_CancelPendingUpdate() != HAL_OK)
     {
@@ -595,11 +690,12 @@ static HAL_StatusTypeDef Boot_InstallSlot(uint8_t slot)
         }
     }
 
-    if (STM32_WriteFlash(BOOT_APP_BASE_ADDR, vectors, sizeof(uint32_t)) != HAL_OK)
+    U1_Printf("Checking App CRC32...\r\n");
+    if (Boot_VerifyAndCommitApp(vectors[0], length, info.firmwareCRC32[slot]) != HAL_OK)
     {
-        U1_Printf("Write App MSP failed.\r\n");
         return HAL_ERROR;
     }
+    U1_Printf("App CRC32 OK: 0x%08lX\r\n", (unsigned long)info.firmwareCRC32[slot]);
     return HAL_OK;
 }
 
