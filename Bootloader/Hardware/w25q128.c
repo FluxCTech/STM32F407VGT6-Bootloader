@@ -119,6 +119,24 @@ HAL_StatusTypeDef W25Q128_SectorErase(uint32_t Address)
     return W25Q128_WaitBusy(W25Q128_ERASE_TIMEOUT_MS);
 }
 
+/* 按 64 KiB 块擦除固件区域。 */
+HAL_StatusTypeDef W25Q128_BlockErase(uint32_t Address)
+{
+    if ((Address > W25Q128_SIZE_BYTES - W25Q128_BLOCK_SIZE) ||
+        ((Address % W25Q128_BLOCK_SIZE) != 0U))
+    {
+        return HAL_ERROR;
+    }
+
+    W25Q128_WriteEnable();
+    MySPI_Start();
+    MySPI_SwapByte(W25Q128_CMD_BLOCK_ERASE);
+    W25Q128_SendAddress(Address);
+    MySPI_Stop();
+
+    return W25Q128_WaitBusy(W25Q128_BLOCK_ERASE_TIMEOUT_MS);
+}
+
 /// @brief 读取 W25Q128 数据
 /// @param Address  起始地址
 /// @param DataArray  数据缓冲区

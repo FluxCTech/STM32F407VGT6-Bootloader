@@ -17,11 +17,13 @@
 /* 页大小限制单次编程长度，扇区大小决定擦除粒度。 */
 #define W25Q128_PAGE_SIZE          256u
 #define W25Q128_SECTOR_SIZE        4096u
+#define W25Q128_BLOCK_SIZE         (64UL * 1024UL)
 
 #define W25Q128_CMD_WRITE_ENABLE   0x06u
 #define W25Q128_CMD_READ_STATUS1   0x05u
 #define W25Q128_CMD_PAGE_PROGRAM   0x02u
 #define W25Q128_CMD_SECTOR_ERASE   0x20u
+#define W25Q128_CMD_BLOCK_ERASE    0xD8u
 #define W25Q128_CMD_READ_DATA      0x03u
 /* 读操作时发送占位字节，以产生 SPI 时钟。 */
 #define W25Q128_DUMMY_BYTE         0xFFu
@@ -31,6 +33,7 @@
 /* 编程和擦除各有独立的忙等待上限，单位为毫秒。 */
 #define W25Q128_PROGRAM_TIMEOUT_MS 10u
 #define W25Q128_ERASE_TIMEOUT_MS   1000u
+#define W25Q128_BLOCK_ERASE_TIMEOUT_MS  3000u
 
 
 

@@ -20,8 +20,8 @@
 #define BOOT_META_ADDR           (W25Q128_SIZE_BYTES - W25Q128_SECTOR_SIZE)
 #define BOOT_VERSION_SIZE        (32U)
 
-/* 每个外部固件槽占 64 KiB，槽号乘以槽大小得到首地址。 */
-#define BOOT_SLOT_SIZE          (64UL * 1024UL)
+/* 每槽占 1 MiB，前 768 KiB 存放 APP，其余空间预留。 */
+#define BOOT_SLOT_SIZE          (1024UL * 1024UL)
 #define BOOT_SLOT_FIRST         1U
 #define BOOT_SLOT_LAST          9U
 /* 槽 0 用于自动升级，槽 1 至 9 可由菜单选择安装。 */

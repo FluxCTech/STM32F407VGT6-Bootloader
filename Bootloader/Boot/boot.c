@@ -178,7 +178,7 @@ static HAL_StatusTypeDef Boot_SetSlotLength(uint8_t slot, uint32_t length)
 {
     BootOtaInfo_t info;
 
-    if (slot > BOOT_SLOT_LAST || length > BOOT_SLOT_SIZE)
+    if (slot > BOOT_SLOT_LAST || length > BOOT_APP_SIZE)
         return HAL_ERROR;
 
     if (Boot_ReadOtaInfo(&info) != HAL_OK)
@@ -193,19 +193,24 @@ static HAL_StatusTypeDef Boot_SetSlotLength(uint8_t slot, uint32_t length)
     return Boot_WriteOtaInfo(&info);
 }
 
-/* 先将有效长度清零，再逐扇区擦除，防止中断后安装不完整的固件。 */
+/* 先清零有效长度，再擦除 APP 可用的 12 个块，保留槽尾 256 KiB。 */
 static HAL_StatusTypeDef Boot_PrepareSlot(uint8_t slot)
 {
     uint32_t offset;
     uint32_t base = (uint32_t)slot * BOOT_SLOT_SIZE;
+    HAL_StatusTypeDef status;
 
     if (Boot_SetSlotLength(slot, 0U) != HAL_OK)
         return HAL_ERROR;
 
-    for (offset = 0U; offset < BOOT_SLOT_SIZE; offset += W25Q128_SECTOR_SIZE)
+    for (offset = 0U; offset < BOOT_APP_SIZE; offset += W25Q128_BLOCK_SIZE)
     {
-        if (W25Q128_SectorErase(base + offset) != HAL_OK)
-            return HAL_ERROR;
+        status = W25Q128_BlockErase(base + offset);
+        if (status != HAL_OK)
+        {
+            U1_Printf("Block erase failed: 0x%08lX\r\n", (unsigned long)(base + offset));
+            return status;
+        }
     }
     return HAL_OK;
 }
@@ -332,8 +337,7 @@ static HAL_StatusTypeDef Boot_DownloadApp(uint8_t slot)
     uint16_t receivedCrc;
     HAL_StatusTypeDef status;
 
-    uint32_t capacity = BOOT_APP_SIZE;
-    uint32_t slotBase = (uint32_t)slot * BOOT_SLOT_SIZE;
+    uint32_t slotBase = 0U;
 
     if (slot == BOOT_TARGET_INTERNAL)
     {
@@ -342,7 +346,7 @@ static HAL_StatusTypeDef Boot_DownloadApp(uint8_t slot)
     }
     else
     {
-        capacity = BOOT_SLOT_SIZE;
+        slotBase = (uint32_t)slot * BOOT_SLOT_SIZE;
         U1_Printf("Erasing W25Q128 slot %u...\r\n", (unsigned int)slot);
         status = Boot_PrepareSlot(slot);
     }
@@ -470,7 +474,7 @@ static HAL_StatusTypeDef Boot_DownloadApp(uint8_t slot)
         }
 
         if ((body[0] != expectedBlock) ||
-            (written > capacity - XM_DATA_SIZE))
+            (written > BOOT_APP_SIZE - XM_DATA_SIZE))
         {
             break;
         }
@@ -540,7 +544,7 @@ static HAL_StatusTypeDef Boot_InstallSlot(uint8_t slot)
 
     length = info.firmwareLength[slot];
     base = (uint32_t)slot * BOOT_SLOT_SIZE;
-    if (length == 0U || length > BOOT_SLOT_SIZE || length > BOOT_APP_SIZE ||
+    if (length == 0U || length > BOOT_APP_SIZE ||
         length % XM_DATA_SIZE != 0U)
     {
         U1_Printf("Slot %u has no valid image.\r\n", (unsigned int)slot);

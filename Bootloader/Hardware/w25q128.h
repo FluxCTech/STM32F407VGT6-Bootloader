@@ -17,6 +17,8 @@ HAL_StatusTypeDef W25Q128_ReadData(uint32_t Address,
                                    uint32_t Count);
 /* 擦除一个 4 KiB 扇区，Address 必须为扇区首地址。 */
 HAL_StatusTypeDef W25Q128_SectorErase(uint32_t Address);
+/* 擦除一个 64 KiB 块，Address 必须为块首地址。 */
+HAL_StatusTypeDef W25Q128_BlockErase(uint32_t Address);
 /* 将 Count 字节按页编程到外部 Flash，目标区域由调用方预先擦除。 */
 HAL_StatusTypeDef W25Q128_Write(uint32_t Address,
                                 const uint8_t *DataArray,
